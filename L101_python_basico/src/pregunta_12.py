@@ -1,3 +1,6 @@
+from src.lectura import leer_datos
+
+
 def pregunta_12():
     """
     Para cada letra de la primera columna (`letter`), sume todos los valores
@@ -9,4 +12,10 @@ def pregunta_12():
         {"A": 177, "B": 187, "C": 114, ...}
     """
 
-    raise NotImplementedError
+    totals = {}
+    for row in leer_datos():
+        letter = row[0]
+        total = sum(int(pair.split(":")[1]) for pair in row[4].split(","))
+        totals[letter] = totals.get(letter, 0) + total
+
+    return dict(sorted(totals.items()))

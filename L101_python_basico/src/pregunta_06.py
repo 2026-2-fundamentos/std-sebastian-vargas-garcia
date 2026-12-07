@@ -1,3 +1,6 @@
+from src.lectura import leer_datos
+
+
 def pregunta_06():
     """
     La quinta columna (`metrics`) contiene pares `clave:valor` separados por
@@ -13,4 +16,12 @@ def pregunta_06():
         [("aaa", 1, 9), ("bbb", 1, 9), ...]
     """
 
-    raise NotImplementedError
+    limits = {}
+    for row in leer_datos():
+        for pair in row[4].split(","):
+            key, text = pair.split(":")
+            value = int(text)
+            minimum, maximum = limits.get(key, (value, value))
+            limits[key] = (min(minimum, value), max(maximum, value))
+
+    return [(key, *limits[key]) for key in sorted(limits)]

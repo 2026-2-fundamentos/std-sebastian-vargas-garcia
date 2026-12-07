@@ -1,3 +1,4 @@
+from src.lectura import leer_datos
 def pregunta_01():
     """
     Calcule la suma de los valores de la segunda columna (`value`) del
@@ -7,5 +8,5 @@ def pregunta_01():
 
         214
     """
-
-    raise NotImplementedError
+    rows = leer_datos()
+    return sum(int(row[1]) for row in rows)
