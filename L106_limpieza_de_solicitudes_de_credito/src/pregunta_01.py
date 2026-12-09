@@ -1,3 +1,8 @@
+import os
+
+import pandas as pd
+
+
 def pregunta_01():
     """
     El archivo `data/solicitudes_de_credito.csv.gz` contiene las solicitudes de
@@ -34,4 +39,47 @@ def pregunta_01():
         ...
     """
 
-    raise NotImplementedError
+    df = pd.read_csv("data/solicitudes_de_credito.csv.gz", sep=";")
+
+    # La primera columna es un índice que no pertenece a los datos
+    df = df.drop(columns=df.columns[0])
+
+    # Eliminar registros incompletos (comuna_ciudadano sí puede faltar)
+    obligatorias = [col for col in df.columns if col != "comuna_ciudadano"]
+    df = df.dropna(subset=obligatorias)
+
+    columnas_texto = [
+        "sexo",
+        "tipo_de_emprendimiento",
+        "idea_negocio",
+        "barrio",
+        "línea_credito",
+    ]
+    for columna in columnas_texto:
+        df[columna] = df[columna].str.lower()
+        df[columna] = df[columna].str.replace("_", " ")
+        df[columna] = df[columna].str.replace("-", " ")
+        df[columna] = df[columna].str.strip()
+
+    df["estrato"] = df["estrato"].astype(int)
+
+    # El monto puede venir como "$ 1,200,000.00"
+    df["monto_del_credito"] = df["monto_del_credito"].str.replace("$", "")
+    df["monto_del_credito"] = df["monto_del_credito"].str.replace(",", "")
+    df["monto_del_credito"] = df["monto_del_credito"].str.strip()
+    df["monto_del_credito"] = df["monto_del_credito"].astype(float).astype(int)
+
+    # Las fechas vienen en dos formatos: día/mes/año y año/mes/día
+    fechas_1 = pd.to_datetime(
+        df["fecha_de_beneficio"], format="%d/%m/%Y", errors="coerce"
+    )
+    fechas_2 = pd.to_datetime(
+        df["fecha_de_beneficio"], format="%Y/%m/%d", errors="coerce"
+    )
+    df["fecha_de_beneficio"] = fechas_1.fillna(fechas_2)
+
+    # Los duplicados se eliminan al final, cuando los valores ya son iguales
+    df = df.drop_duplicates()
+
+    os.makedirs("submission", exist_ok=True)
+    df.to_csv("submission/solicitudes_de_credito.csv", sep=";", index=False)
