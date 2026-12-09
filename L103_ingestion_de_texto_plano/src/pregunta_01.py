@@ -1,3 +1,6 @@
+import pandas as pd
+
+
 def pregunta_01():
     """
     El archivo `data/clusters_report.txt` es un reporte de clústeres de
@@ -26,4 +29,31 @@ def pregunta_01():
         ...
     """
 
-    raise NotImplementedError
+    with open("data/clusters_report.txt", encoding="utf-8") as file:
+        lineas = file.readlines()
+
+    filas = []
+    # Las primeras 4 líneas son el encabezado
+    for linea in lineas[4:]:
+        partes = linea.split()
+
+        if len(partes) == 0:
+            continue
+
+        # Una línea que empieza con un número marca un clúster nuevo
+        if partes[0].isdigit():
+            fila = {
+                "cluster": int(partes[0]),
+                "cantidad_de_palabras_clave": int(partes[1]),
+                "porcentaje_de_palabras_clave": float(partes[2].replace(",", ".")),
+                # partes[3] es el símbolo %
+                "principales_palabras_clave": " ".join(partes[4:]),
+            }
+            filas.append(fila)
+        else:
+            # Es la continuación de las palabras clave del último clúster
+            filas[-1]["principales_palabras_clave"] += " " + " ".join(partes)
+
+    df = pd.DataFrame(filas)
+    df["principales_palabras_clave"] = df["principales_palabras_clave"].str.rstrip(".")
+    return df
