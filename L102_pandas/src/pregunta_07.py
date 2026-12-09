@@ -1,3 +1,5 @@
+import pandas as pd
+
 def pregunta_07():
     """
     Usando `data/tbl0.tsv`, sume los valores de la columna `c2` para cada
@@ -12,5 +14,7 @@ def pregunta_07():
         C    27
         ...
     """
-
-    raise NotImplementedError
+    df = pd.read_csv("data/tbl0.tsv", sep="\t")
+    df = df.groupby("c1")['c2'].sum()
+    df = df.sort_index()
+    return df
