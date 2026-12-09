@@ -1,3 +1,9 @@
+import json
+import os
+
+import pandas as pd
+
+
 def main():
     """
     Antes de limpiar o analizar un conjunto de datos, un analista debe
@@ -48,4 +54,53 @@ def main():
         }
     """
 
-    raise NotImplementedError
+    # Se lee todo como texto para no modificar los valores
+    df = pd.read_csv("data/ventas.csv.gz", dtype=str, keep_default_na=False)
+
+    df.columns = df.columns.str.replace("\ufeff", "")
+    df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
+
+    requeridas = [
+        "supplier_id",
+        "supplier",
+        "country",
+        "city",
+        "purchase_date",
+        "amount",
+        "discount",
+        "weight",
+        "units",
+        "unit_price",
+        "contact_email",
+    ]
+
+    faltantes = {}
+    for columna in df.columns:
+        faltantes[columna] = int(df[columna].isin(["", "N/A"]).sum())
+
+    correo_valido = df["contact_email"].str.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+    # Lo que no es un número queda como faltante y se descarta
+    unidades = pd.to_numeric(df["units"], errors="coerce").dropna()
+    unidades_invalidas = (unidades <= 0) | (unidades % 1 != 0)
+
+    reporte = {
+        "row_count": len(df),
+        "column_count": len(df.columns),
+        "missing_required_columns": sorted(set(requeridas) - set(df.columns)),
+        "unexpected_columns": sorted(set(df.columns) - set(requeridas)),
+        "duplicate_row_count": int(df.duplicated().sum()),
+        "duplicate_supplier_id_row_count": int(
+            df["supplier_id"].duplicated(keep=False).sum()
+        ),
+        "missing_value_count_by_column": faltantes,
+        "invalid_email_count": int((~correo_valido).sum()),
+        "invalid_unit_count": int(unidades_invalidas.sum()),
+        "country_values": sorted(df["country"].unique().tolist()),
+    }
+
+    os.makedirs("submission", exist_ok=True)
+    with open("submission/data_quality_report.json", "w", encoding="utf-8") as file:
+        json.dump(reporte, file, indent=2, ensure_ascii=False)
+
+    return reporte
