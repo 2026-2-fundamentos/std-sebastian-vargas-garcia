@@ -1,4 +1,13 @@
+import os
+
+import matplotlib
 import pandas as pd
+import seaborn as sns
+
+# "Agg" permite guardar la gráfica sin abrir una ventana
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
 
 
 def build_cohort_analysis() -> pd.DataFrame:
@@ -44,4 +53,43 @@ def build_cohort_analysis() -> pd.DataFrame:
         ...
     """
 
-    raise NotImplementedError
+    df = pd.read_csv("data/sales.csv.gz", parse_dates=["OrderDate"])
+
+    # Fecha de la primera compra de cada cliente
+    primera = df.groupby("CustomerID")["OrderDate"].transform("min")
+
+    df["cohort_month"] = primera.dt.strftime("%Y-%m")
+    df["period_index"] = (df["OrderDate"].dt.year - primera.dt.year) * 12 + (
+        df["OrderDate"].dt.month - primera.dt.month
+    )
+
+    tabla = (
+        df.groupby(["cohort_month", "period_index"])["CustomerID"]
+        .nunique()
+        .reset_index(name="active_customers")
+    )
+
+    # El tamaño de la cohorte son los clientes activos en el período 0
+    tamanos = tabla[tabla["period_index"] == 0][["cohort_month", "active_customers"]]
+    tamanos = tamanos.rename(columns={"active_customers": "cohort_size"})
+
+    tabla = tabla.merge(tamanos, on="cohort_month")
+    tabla["retention_rate"] = tabla["active_customers"] / tabla["cohort_size"]
+
+    os.makedirs("submission", exist_ok=True)
+    tabla.to_csv("submission/cohort_retention.csv", index=False)
+
+    # Mapa de calor: las combinaciones que no existen quedan vacías
+    matriz = tabla.pivot(
+        index="cohort_month", columns="period_index", values="retention_rate"
+    )
+    plt.figure(figsize=(10, 6))
+    sns.heatmap(matriz, annot=True, fmt=".0%", cmap="Blues")
+    plt.title("Retención por cohorte")
+    plt.xlabel("Meses desde la primera compra")
+    plt.ylabel("Cohorte")
+    plt.tight_layout()
+    plt.savefig("submission/cohort_retention_heatmap.png")
+    plt.close()
+
+    return tabla
