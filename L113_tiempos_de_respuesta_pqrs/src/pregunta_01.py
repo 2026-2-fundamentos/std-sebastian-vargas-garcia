@@ -1,3 +1,6 @@
+import os
+
+import numpy as np
 import pandas as pd
 
 
@@ -61,4 +64,78 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    web = pd.read_csv("data/historical_requests_web.csv.gz")
+    web = web.drop_duplicates()
+    web["channel"] = "web"
+
+    letter = pd.read_csv("data/historical_requests_letter.csv.gz")
+    letter = letter.drop_duplicates()
+    letter["channel"] = "letter"
+
+    df = pd.concat([letter, web], ignore_index=True)
+    df["in_date"] = pd.to_datetime(df["in_date"])
+    df["out_date"] = pd.to_datetime(df["out_date"])
+    df["year"] = df["in_date"].dt.year
+    df["answered"] = df["out_date"].notna()
+    df["pending"] = df["out_date"].isna()
+    df["calendar_days"] = (df["out_date"] - df["in_date"]).dt.days
+
+    # busday_count cuenta de lunes a viernes sin incluir la fecha final, por eso
+    # se suma un día a ambas fechas. Solo aplica a las solicitudes respondidas.
+    respondidas = df[df["answered"]]
+    un_dia = pd.Timedelta(days=1)
+    df.loc[df["answered"], "business_days"] = np.busday_count(
+        (respondidas["in_date"] + un_dia).values.astype("datetime64[D]"),
+        (respondidas["out_date"] + un_dia).values.astype("datetime64[D]"),
+    )
+
+    # Las pendientes no tienen días, así que no cumplen el plazo
+    df["on_time"] = df["business_days"] <= 15
+
+    # 1. Resumen por canal
+    channels = (
+        df.groupby("channel")
+        .agg(
+            requests=("in_date", "size"),
+            answered=("answered", "sum"),
+            pending=("pending", "sum"),
+            median_business_days=("business_days", "median"),
+            on_time_rate=("on_time", "mean"),
+        )
+        .reset_index()
+    )
+
+    # 2. Resumen por año y canal
+    yearly = (
+        df.groupby(["year", "channel"])
+        .agg(
+            requests=("in_date", "size"),
+            pending=("pending", "sum"),
+            on_time_rate=("on_time", "mean"),
+        )
+        .reset_index()
+    )
+
+    # 3. Resumen por día de entrada, de lunes a domingo
+    days = df.groupby("day_name").agg(
+        requests=("in_date", "size"),
+        median_calendar_days=("calendar_days", "median"),
+        median_business_days=("business_days", "median"),
+    )
+    orden = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ]
+    days = days.loc[orden].reset_index()
+
+    os.makedirs("submission", exist_ok=True)
+    channels.to_csv("submission/channel_summary.csv", index=False)
+    yearly.to_csv("submission/yearly_summary.csv", index=False)
+    days.to_csv("submission/entry_day_summary.csv", index=False)
+
+    return channels, yearly, days
