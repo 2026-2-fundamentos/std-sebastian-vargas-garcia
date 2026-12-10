@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 
 
@@ -58,4 +60,56 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    df = pd.read_csv("data/flights_by_carrier_day_hour.csv.gz")
+    columnas = ["operated_flights", "delayed_departure_15_flights"]
+
+    # 1. Tasa nacional de demora por hora
+    hourly = df.groupby("scheduled_departure_hour")[columnas].sum().reset_index()
+    hourly[columnas] = hourly[columnas].astype(int)
+    hourly["delay_rate"] = (
+        hourly["delayed_departure_15_flights"] / hourly["operated_flights"]
+    )
+
+    # 2. Demoras esperadas: vuelos de cada fila por la tasa nacional de su hora
+    tasas = hourly[["scheduled_departure_hour", "delay_rate"]]
+    df = df.merge(tasas, on="scheduled_departure_hour")
+    df["expected_delayed_flights"] = df["operated_flights"] * df["delay_rate"]
+
+    carriers = (
+        df.groupby("reporting_airline")[columnas + ["expected_delayed_flights"]]
+        .sum()
+        .reset_index()
+    )
+    carriers[columnas] = carriers[columnas].astype(int)
+    carriers = carriers[carriers["operated_flights"] >= 100000].copy()
+
+    # 3. Observadas sobre esperadas, y los dos rankings
+    carriers["delay_rate"] = (
+        carriers["delayed_departure_15_flights"] / carriers["operated_flights"]
+    )
+    carriers["observed_to_expected_ratio"] = (
+        carriers["delayed_departure_15_flights"] / carriers["expected_delayed_flights"]
+    )
+    carriers["crude_rank"] = carriers["delay_rate"].rank(ascending=False).astype(int)
+    carriers["adjusted_rank"] = (
+        carriers["observed_to_expected_ratio"].rank(ascending=False).astype(int)
+    )
+    carriers = carriers.sort_values("adjusted_rank")
+    carriers = carriers[
+        [
+            "reporting_airline",
+            "operated_flights",
+            "delayed_departure_15_flights",
+            "delay_rate",
+            "expected_delayed_flights",
+            "observed_to_expected_ratio",
+            "crude_rank",
+            "adjusted_rank",
+        ]
+    ]
+
+    os.makedirs("submission", exist_ok=True)
+    hourly.to_csv("submission/hourly_delay_rates.csv", index=False)
+    carriers.to_csv("submission/carrier_adjusted_delays.csv", index=False)
+
+    return hourly, carriers
